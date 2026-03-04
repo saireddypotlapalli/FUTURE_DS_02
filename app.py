@@ -1,4 +1,5 @@
 import streamlit as st
+import pandas as pd
 
 from utils.data_loader import load_data
 from analysis.churn_analysis import calculate_kpis
@@ -8,79 +9,143 @@ from analysis.segmentation import customer_segments
 from ml.churn_model import train_model
 from components.charts import *
 
-st.set_page_config(
-    page_title="SaaS Customer Analytics",
-    layout="wide"
-)
+st.set_page_config(page_title="Customer Churn Analytics", layout="wide")
 
-st.title("🚀 SaaS Customer Churn & Retention Dashboard")
+# ================= DARK MODE STYLE =================
+st.markdown("""
+<style>
 
-# Load data
+html, body, [class*="css"] {
+    background-color:#0b0f1a;
+    color:white;
+}
+
+.metric-card{
+background:linear-gradient(135deg,#1f2937,#111827);
+padding:20px;
+border-radius:12px;
+text-align:center;
+}
+
+.metric-title{
+color:#9ca3af;
+}
+
+.metric-value{
+font-size:28px;
+font-weight:bold;
+color:#22c55e;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+st.title("🚀 SaaS Customer Churn Intelligence Dashboard")
+
+# ================= LOAD DATA =================
 df = load_data()
 
-# Sidebar filter
-contract_filter = st.sidebar.selectbox(
-    "Contract Type",
-    ["All"] + list(df["Contract"].unique())
-)
+# ================= TOP FILTER BAR =================
+st.markdown("### Dashboard Filters")
 
-if contract_filter != "All":
-    df = df[df["Contract"] == contract_filter]
+f1, f2, f3 = st.columns(3)
 
-# KPI metrics
+with f1:
+    contract_filter = st.multiselect(
+        "Contract Type",
+        df["Contract"].unique(),
+        default=df["Contract"].unique()
+    )
+
+with f2:
+    internet_filter = st.multiselect(
+        "Internet Service",
+        df["InternetService"].unique(),
+        default=df["InternetService"].unique()
+    )
+
+with f3:
+    payment_filter = st.multiselect(
+        "Payment Method",
+        df["PaymentMethod"].unique(),
+        default=df["PaymentMethod"].unique()
+    )
+
+# ================= APPLY FILTERS =================
+df = df[
+(df["Contract"].isin(contract_filter)) &
+(df["InternetService"].isin(internet_filter)) &
+(df["PaymentMethod"].isin(payment_filter))
+]
+
+# ================= KPI METRICS =================
 total_customers, churn_rate, avg_tenure, avg_revenue, total_revenue = calculate_kpis(df)
 
-col1, col2, col3, col4, col5 = st.columns(5)
+k1,k2,k3,k4,k5 = st.columns(5)
 
-col1.metric("Customers", total_customers)
-col2.metric("Churn Rate", str(churn_rate)+"%")
-col3.metric("Avg Tenure", avg_tenure)
-col4.metric("Avg Monthly Revenue", avg_revenue)
-col5.metric("Total Revenue", total_revenue)
+k1.metric("Customers", total_customers)
+k2.metric("Churn Rate", str(churn_rate)+"%")
+k3.metric("Avg Tenure", avg_tenure)
+k4.metric("Avg Revenue", avg_revenue)
+k5.metric("Total Revenue", total_revenue)
 
-st.markdown("---")
+st.divider()
 
-# Churn distribution
+# ================= CHURN OVERVIEW =================
 st.subheader("Customer Churn Overview")
 
-st.plotly_chart(churn_pie(df), use_container_width=True)
+fig_churn = churn_pie(df)
+fig_churn.update_layout(template="plotly_dark")
 
-st.markdown("---")
+st.plotly_chart(fig_churn, use_container_width=True)
 
-# Cohort retention
-st.subheader("📊 Cohort Retention Analysis")
+st.divider()
+
+# ================= COHORT RETENTION =================
+st.subheader("📊 Cohort Retention")
 
 cohort = cohort_retention(df)
 
-st.plotly_chart(retention_heatmap(cohort))
+fig_cohort = retention_heatmap(cohort)
+fig_cohort.update_layout(template="plotly_dark")
 
-st.markdown("---")
+st.plotly_chart(fig_cohort, use_container_width=True)
 
-# CLV analysis
+st.divider()
+
+# ================= CLV ANALYSIS =================
 st.subheader("💰 Customer Lifetime Value")
 
 avg_clv, clv_contract, clv_internet = clv_analysis(df)
 
 st.metric("Average CLV", round(avg_clv,2))
 
-col6, col7 = st.columns(2)
+col1,col2 = st.columns(2)
 
-col6.plotly_chart(clv_bar(clv_contract), use_container_width=True)
+fig_clv_contract = clv_bar(clv_contract)
+fig_clv_contract.update_layout(template="plotly_dark")
 
-col7.plotly_chart(internet_clv_chart(clv_internet), use_container_width=True)
+fig_clv_internet = internet_clv_chart(clv_internet)
+fig_clv_internet.update_layout(template="plotly_dark")
 
-st.markdown("---")
+col1.plotly_chart(fig_clv_contract, use_container_width=True)
+col2.plotly_chart(fig_clv_internet, use_container_width=True)
 
-# Customer segmentation
+st.divider()
+
+# ================= SEGMENTATION =================
 st.subheader("👥 Customer Segmentation")
 
 segments = customer_segments(df)
 
-st.plotly_chart(segment_chart(segments), use_container_width=True)
+fig_seg = segment_chart(segments)
+fig_seg.update_layout(template="plotly_dark")
 
-st.markdown("---")
+st.plotly_chart(fig_seg, use_container_width=True)
 
-# ML model
+st.divider()
+
+# ================= ML MODEL =================
 st.subheader("🤖 Churn Prediction Model")
 
 model, accuracy, importance = train_model(df)
@@ -93,23 +158,29 @@ st.markdown("### Feature Importance")
 
 st.bar_chart(importance.set_index("Feature"))
 
-st.markdown("---")
+st.divider()
 
-# Insights
+# ================= INSIGHTS =================
 st.subheader("📌 Key Insights")
 
-st.write("• Month-to-month contracts show highest churn risk")
+st.markdown("""
+• Month-to-month contracts have the highest churn risk  
 
-st.write("• Customers with shorter tenure churn faster")
+• Customers with shorter tenure are more likely to leave  
 
-st.write("• Higher monthly charges correlate with churn")
+• Higher monthly charges increase churn probability  
 
-st.write("• Fiber internet customers generate higher lifetime value")
+• Fiber internet users generate higher lifetime value
+""")
 
 st.subheader("🚀 Recommendations")
 
-st.write("• Offer incentives for yearly plans")
+st.markdown("""
+• Encourage long-term contracts with discounts  
 
-st.write("• Improve onboarding experience")
+• Improve onboarding experience  
 
-st.write("• Provide loyalty rewards for long-term customers")
+• Offer loyalty rewards for long-term customers  
+
+• Monitor high-risk customers using churn prediction
+""")
